@@ -40,6 +40,21 @@ PRODID = "-//icloud-calendar-mcp//EN"
 MAX_WINDOW_DAYS = 400
 
 
+def _disable_http3(client: Any) -> None:
+    """Keep niquests on TCP (HTTP/1.1 or HTTP/2).
+
+    niquests upgrades to HTTP/3 (QUIC over UDP) once the server advertises it.
+    On networks whose path MTU is below 1500 the QUIC datagrams then fail with
+    EMSGSIZE ("Message too long") on the second request. CalDAV does not
+    benefit from HTTP/3, so opt out.
+    """
+    try:
+        import niquests
+    except ImportError:  # requests backend: no HTTP/3 to disable
+        return
+    client.session = niquests.Session(disable_http3=True)
+
+
 class CalendarToolError(RuntimeError):
     """Any failure the caller can act on, phrased for an agent to read."""
 
@@ -108,6 +123,7 @@ class ICloudCalendarClient:
                     username=self.config.username,
                     password=self.config.password,
                 )
+                _disable_http3(client)
                 self._principal = client.principal()
             except caldav_error.AuthorizationError as exc:
                 hint = ""
